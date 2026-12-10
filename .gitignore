@@ -1,0 +1,16 @@
+node_modules
+.next
+data/*.db
+data/*.db-*
+.env
+.env.local
+*.tsbuildinfo
+data/.image-cache
+data/uploads
+data/*.jpg
+data/*.db-shm
+data/*.db-wal
+tests/shots
+test-results
+videos
+*.log
