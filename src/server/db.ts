@@ -86,7 +86,16 @@ export const isReadOnlyHost = () => Boolean(process.env.VERCEL || process.env.NE
  * so use DATABASE_PATH on a persistent disk (or a hosted DB) for real orders.
  */
 function resolveDbFile(): string {
-  if (process.env.DATABASE_PATH) return process.env.DATABASE_PATH;
+  if (process.env.DATABASE_PATH) {
+    // Persistent disk (Railway/Render/Fly volume): start from the demo snapshot the first time.
+    const target = process.env.DATABASE_PATH;
+    const seed = path.join(/* turbopackIgnore: true */ process.cwd(), "data", "seed.db");
+    if (target !== ":memory:" && !fs.existsSync(target) && fs.existsSync(seed)) {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(seed, target);
+    }
+    return target;
+  }
   const local = path.join(/* turbopackIgnore: true */ process.cwd(), "data", "adaa.db");
   if (!isReadOnlyHost()) return local;
   const tmp = path.join(os.tmpdir(), "adaa.db");

@@ -87,3 +87,18 @@ rm -f data/seed.db && DATABASE_PATH=./data/seed.db ADMIN_PASSWORD='choose-one' n
 ```
 
 Recommended env vars: `NEXT_PUBLIC_SITE_URL`, `MOCK_GATEWAY_SECRET`, and Razorpay **test** keys if you want the real test checkout.
+
+## Recommended hosting for a working demo (orders persist)
+
+Vercel runs many short-lived instances, each with its own temp copy of the database, so an order created on
+one instance can be "not found" on the next request (e.g. after payment). For a demo where checkout, payment
+and order pages work end to end, use a host with one server and a persistent disk:
+
+**Railway** (or Render / Fly.io):
+1. New project, then **Deploy from GitHub repo**, and pick this repo.
+2. Add a **Volume** mounted at `/data`.
+3. Variables: `DATABASE_PATH=/data/adaa.db`, `UPLOAD_DIR=/data/uploads`, `NEXT_PUBLIC_SITE_URL=https://<your-domain>`,
+   `MOCK_GATEWAY_SECRET=<random string>` (and Razorpay **test** keys if you have them).
+4. Build command `npm run build`, start command `npm start` (Next.js reads `PORT` automatically).
+
+On first boot the app copies `data/seed.db` to the volume, so the demo catalogue and accounts are ready.
