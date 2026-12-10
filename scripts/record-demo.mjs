@@ -134,7 +134,8 @@ await chapter('5. Cart', async () => {
 await go(p, "/cart");
 await caption(p, "Bag", "Change size or quantity, free-shipping progress");
 await wait(2000);
-await p.getByRole("button", { name: /Increase quantity/ }).first().click().catch(() => {}); await wait(1500);
+await p.getByRole("button", { name: /Increase quantity/ }).first().click().catch(() => {}); await wait(1200);
+await p.getByRole("button", { name: /Decrease quantity/ }).first().click().catch(() => {}); await wait(1200); // stay under the COD limit
 });
 
 // 6. Checkout (Cash on delivery: no payment is simulated)

@@ -9,7 +9,13 @@ const PUBLIC = () => path.join(/* turbopackIgnore: true */ process.cwd(), "publi
 export const SAFE_SRC = /^\/(images\/products|uploads\/products)\/[a-z0-9][a-z0-9-]*\.(webp|jpg|jpeg|png|avif)$/;
 
 const UPLOADS = () => process.env.UPLOAD_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), "data", "uploads", "products");
-const exists = (src: string) => SAFE_SRC.test(src) && fs.existsSync(src.startsWith("/uploads/products/") ? path.join(UPLOADS(), path.basename(src)) : path.join(PUBLIC(), src));
+// Bundled photos are listed in the build-time manifest (src/generated/images.json). Check that first:
+// on serverless hosts public/ is served from the CDN and is not on the function's filesystem.
+const exists = (src: string) => {
+  if (!SAFE_SRC.test(src)) return false;
+  if (src.startsWith("/uploads/products/")) return fs.existsSync(path.join(UPLOADS(), path.basename(src)));
+  return Boolean(asset(src)) || fs.existsSync(path.join(PUBLIC(), src));
+};
 
 export function parseImages(raw: string | null | undefined): { src: string; alt: string; w?: number; h?: number }[] {
   if (!raw) return [];
