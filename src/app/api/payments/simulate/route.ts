@@ -13,9 +13,9 @@ export async function POST(req: Request) {
   if (!rateLimit(`sim:${reqIp(req)}`, 20, 10 * 60_000)) return bad("Too many attempts.", 429);
   try {
     const b = schema.parse(await req.json());
-    if (b.outcome === "failure") { markPaymentFailed(b.gatewayOrderId); return Response.json({ ok: false }); }
+    if (b.outcome === "failure") { await markPaymentFailed(b.gatewayOrderId); return Response.json({ ok: false }); }
     const p = simulatePayment(b.gatewayOrderId);
-    const r = confirmPayment(b.gatewayOrderId, p.paymentId, p.signature);
+    const r = await confirmPayment(b.gatewayOrderId, p.paymentId, p.signature);
     if (!r.ok) return bad("Payment could not be completed.", 409);
     return Response.json({ ok: true, number: r.number, token: r.token });
   } catch (e) { return handleError(e); }

@@ -19,56 +19,56 @@ export const addressSchema = z.object({
   pin: z.string().trim().regex(/^[1-9][0-9]{5}$/, "Enter a valid 6-digit PIN code."),
 });
 
-export function updateProfile(userId: number, input: unknown) {
+export async function updateProfile(userId: number, input: unknown) {
   const d = profileSchema.parse(input);
-  run("UPDATE users SET name=?, phone=? WHERE id=?", d.name, d.phone || null, userId);
+  await run("UPDATE users SET name=?, phone=? WHERE id=?", d.name, d.phone || null, userId);
 }
 
-export function changePassword(userId: number, current: string, next: string) {
-  const u = one<{ password_hash: string }>("SELECT password_hash FROM users WHERE id=?", userId);
+export async function changePassword(userId: number, current: string, next: string) {
+  const u = await one<{ password_hash: string }>("SELECT password_hash FROM users WHERE id=?", userId);
   if (!u || !verifyPassword(current, u.password_hash)) return { ok: false as const, error: "Your current password is incorrect." };
   if (next.length < 8) return { ok: false as const, error: "New password must be at least 8 characters." };
-  run("UPDATE users SET password_hash=? WHERE id=?", hashPassword(next), userId);
+  await run("UPDATE users SET password_hash=? WHERE id=?", hashPassword(next), userId);
   return { ok: true as const };
 }
 
-export const listAddresses = (userId: number) => all<Address>("SELECT * FROM addresses WHERE user_id=? ORDER BY is_default DESC, id DESC", userId);
-export function addAddress(userId: number, input: unknown, makeDefault: boolean) {
+export const listAddresses = async (userId: number) => await all<Address>("SELECT * FROM addresses WHERE user_id=? ORDER BY is_default DESC, id DESC", userId);
+export async function addAddress(userId: number, input: unknown, makeDefault: boolean) {
   const d = addressSchema.parse(input);
-  return tx(() => {
-    const first = !one("SELECT 1 FROM addresses WHERE user_id=?", userId);
-    if (makeDefault || first) run("UPDATE addresses SET is_default=0 WHERE user_id=?", userId);
-    run("INSERT INTO addresses(user_id,label,name,phone,line1,line2,city,state,pin,is_default,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+  return await tx(async () => {
+    const first = !await one("SELECT 1 FROM addresses WHERE user_id=?", userId);
+    if (makeDefault || first) await run("UPDATE addresses SET is_default=0 WHERE user_id=?", userId);
+    await run("INSERT INTO addresses(user_id,label,name,phone,line1,line2,city,state,pin,is_default,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
       userId, d.label || "Home", d.name, d.phone, d.line1, d.line2, d.city, d.state, d.pin, makeDefault || first ? 1 : 0, nowIso());
   });
 }
 // Ownership enforced in every query: a user can only touch their own addresses.
-export const deleteAddress = (userId: number, id: number) => run("DELETE FROM addresses WHERE id=? AND user_id=?", id, userId);
-export function setDefaultAddress(userId: number, id: number) {
-  tx(() => {
-    if (!one("SELECT 1 FROM addresses WHERE id=? AND user_id=?", id, userId)) return;
-    run("UPDATE addresses SET is_default=0 WHERE user_id=?", userId);
-    run("UPDATE addresses SET is_default=1 WHERE id=? AND user_id=?", id, userId);
+export const deleteAddress = async (userId: number, id: number) => await run("DELETE FROM addresses WHERE id=? AND user_id=?", id, userId);
+export async function setDefaultAddress(userId: number, id: number) {
+  await tx(async () => {
+    if (!await one("SELECT 1 FROM addresses WHERE id=? AND user_id=?", id, userId)) return;
+    await run("UPDATE addresses SET is_default=0 WHERE user_id=?", userId);
+    await run("UPDATE addresses SET is_default=1 WHERE id=? AND user_id=?", id, userId);
   });
 }
 
 /** Creates a one-hour reset token for a customer account. Returns the raw token (to be emailed) or null if no such customer. */
-export function createPasswordReset(email: string): string | null {
-  const u = one<{ id: number }>("SELECT id FROM users WHERE email=? AND role='customer'", email.trim().toLowerCase());
+export async function createPasswordReset(email: string): Promise<string | null> {
+  const u = await one<{ id: number }>("SELECT id FROM users WHERE email=? AND role='customer'", email.trim().toLowerCase());
   if (!u) return null;
   const token = randomToken(32);
-  run("INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)", sha256(token), u.id, new Date(Date.now() + 3600_000).toISOString());
+  await run("INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)", sha256(token), u.id, new Date(Date.now() + 3600_000).toISOString());
   return token;
 }
 
-export function resetPassword(token: string, password: string) {
+export async function resetPassword(token: string, password: string) {
   if (password.length < 8) return { ok: false as const, error: "Password must be at least 8 characters." };
-  return tx(() => {
-    const r = one<{ user_id: number; expires_at: string; used: number }>("SELECT user_id, expires_at, used FROM password_resets WHERE token_hash=?", sha256(token));
+  return await tx(async () => {
+    const r = await one<{ user_id: number; expires_at: string; used: number }>("SELECT user_id, expires_at, used FROM password_resets WHERE token_hash=?", sha256(token));
     if (!r || r.used || r.expires_at < nowIso()) return { ok: false as const, error: "This reset link is invalid or has expired. Please request a new one." };
-    run("UPDATE password_resets SET used=1 WHERE token_hash=?", sha256(token));
-    run("UPDATE users SET password_hash=? WHERE id=?", hashPassword(password), r.user_id);
-    run("DELETE FROM sessions WHERE user_id=?", r.user_id); // sign out everywhere after a reset
+    await run("UPDATE password_resets SET used=1 WHERE token_hash=?", sha256(token));
+    await run("UPDATE users SET password_hash=? WHERE id=?", hashPassword(password), r.user_id);
+    await run("DELETE FROM sessions WHERE user_id=?", r.user_id); // sign out everywhere after a reset
     return { ok: true as const };
   });
 }

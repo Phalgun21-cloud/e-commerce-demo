@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   if (!rateLimit(`news:${reqIp(req)}`, 5, 60 * 60_000)) return bad("Too many attempts.", 429);
   try {
     const b = z.object({ email: z.string().trim().toLowerCase().email().max(120), consent: z.literal(true, { message: "Please tick the consent box." }) }).parse(await req.json());
-    run("INSERT OR IGNORE INTO newsletter(email,created_at) VALUES(?,?)", b.email, nowIso());
+    await run("INSERT OR IGNORE INTO newsletter(email,created_at) VALUES(?,?)", b.email, nowIso());
     return Response.json({ ok: true });
   } catch (e) { return handleError(e); }
 }

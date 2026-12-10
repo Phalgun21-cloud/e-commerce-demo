@@ -19,10 +19,10 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   if (!u) return <div className="px-4 py-14"><h1 className="mb-8 text-center text-4xl">Your account</h1>{sp.ok && <p role="status" className="mx-auto mb-6 max-w-md text-center text-sm">{sp.ok}</p>}<AuthTabs /></div>;
   const tab = TABS.some(([t]) => t === sp.tab) ? sp.tab : "orders";
   // Ownership is enforced in the query itself: only this user's orders are ever selected.
-  const orders = all<{ number: string; access_token: string; total: number; status: string; payment_status: string; created_at: string; tracking_courier: string | null; tracking_awb: string | null; items: number }>(
+  const orders = await all<{ number: string; access_token: string; total: number; status: string; payment_status: string; created_at: string; tracking_courier: string | null; tracking_awb: string | null; items: number }>(
     "SELECT number, access_token, total, status, payment_status, created_at, tracking_courier, tracking_awb, (SELECT SUM(qty) FROM order_items WHERE order_id=orders.id) AS items FROM orders WHERE user_id=? ORDER BY id DESC", u.id);
-  const addresses = u.role === "customer" ? listAddresses(u.id) : [];
-  const full = (await import("@/server/db")).one<{ phone: string | null }>("SELECT phone FROM users WHERE id=?", u.id);
+  const addresses = u.role === "customer" ? await listAddresses(u.id) : [];
+  const full = await (await import("@/server/db")).one<{ phone: string | null }>("SELECT phone FROM users WHERE id=?", u.id);
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4">

@@ -8,7 +8,7 @@ type Def = { title: string; eyebrow?: string; intro?: string; base: Record<strin
 const occSlug = (o: string) => o.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 /** Every collection URL: departments, special edits, curated collections, categories and occasions. */
-function resolve(slug: string): Def | null {
+async function resolve(slug: string): Promise<Def | null> {
   const fixed: Record<string, Def> = {
     all: { title: "Shop All", intro: "Every piece, every drop.", base: {} },
     western: { title: "Western", eyebrow: "Own your everyday", intro: "Streetwear, oversized fits, co-ords, dresses, denim and essentials.", base: { department: "western" }, banner: { src: "/images/editorial/western-identity.webp", alt: "Model in an oversized tee and cargo pants" } },
@@ -18,9 +18,9 @@ function resolve(slug: string): Def | null {
   };
   fixed["western-wear"] = fixed.western;
   if (fixed[slug]) return fixed[slug];
-  const col = collections().find((c) => c.slug === slug);
+  const col = (await collections()).find((c) => c.slug === slug);
   if (col) return { title: col.name, eyebrow: "Collection", intro: col.blurb, base: { collection: col.slug }, banner: col.image ? { src: col.image, alt: col.name } : null };
-  const cat = categories().find((c) => c.slug === slug);
+  const cat = (await categories()).find((c) => c.slug === slug);
   if (cat) return { title: cat.name, eyebrow: "Category", intro: cat.intro, base: { category: cat.slug, department: cat.department }, banner: cat.image ? { src: cat.image, alt: cat.name } : null };
   const occ = OCCASIONS.find((o) => `occasion-${occSlug(o)}` === slug);
   if (occ) return { title: occ, eyebrow: "Shop by occasion", base: { occasion: occ }, banner: null };
@@ -28,14 +28,14 @@ function resolve(slug: string): Def | null {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const d = resolve((await params).slug);
+  const d = await resolve((await params).slug);
   if (!d) return { title: "Collection not found" };
   return { title: d.title, description: d.intro, alternates: { canonical: `/collections/${(await params).slug}` } };
 }
 
 export default async function Collection({ params, searchParams }: Props) {
   const slug = (await params).slug;
-  const d = resolve(slug);
+  const d = await resolve(slug);
   if (!d) notFound();
   // Occasion wear = anything tagged Festive, Wedding Guest, Party or Bridal, narrowed by the occasion filter if chosen.
   const sp = await searchParams;

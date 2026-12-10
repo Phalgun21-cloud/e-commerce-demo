@@ -102,3 +102,17 @@ and order pages work end to end, use a host with one server and a persistent dis
 4. Build command `npm run build`, start command `npm start` (Next.js reads `PORT` automatically).
 
 On first boot the app copies `data/seed.db` to the volume, so the demo catalogue and accounts are ready.
+
+## Vercel + Turso (recommended for Vercel)
+
+The data layer (`src/server/db.ts`) talks to **Turso** (hosted libSQL) when `TURSO_DATABASE_URL` is set, so every
+Vercel instance shares one database and checkout, payment, order pages and admin edits work end to end.
+Without it, the app uses a local SQLite file.
+
+1. Create a database at https://turso.tech (free tier), then copy its **URL** (`libsql://…`) and create a **token**.
+2. Load the demo data once from your machine:
+   ```bash
+   TURSO_DATABASE_URL=libsql://<db>.turso.io TURSO_AUTH_TOKEN=<token> npm run db:push
+   ```
+3. In Vercel, go to **Project Settings**, then **Environment Variables**, and add `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `MOCK_GATEWAY_SECRET`
+   (any random string), `NEXT_PUBLIC_SITE_URL`, then **Redeploy**.

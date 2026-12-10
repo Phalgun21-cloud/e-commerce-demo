@@ -9,7 +9,7 @@ export const metadata = { title: "Settings" };
 export default async function Settings({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   await requireStaff(["admin"]);
   const { ok, err } = await searchParams;
-  const s = getSettings();
+  const s = await getSettings();
   const f = (id: string, label: string, type = "text") => (<div><label className="label" htmlFor={id}>{label}</label><input id={id} name={id} type={type} defaultValue={s[id]} className="field" /></div>);
   return (
     <form action={saveSettingsAction} className="max-w-3xl space-y-4">

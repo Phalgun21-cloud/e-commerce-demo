@@ -9,7 +9,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   await requireStaff(["admin"]);
   const { q = "" } = await searchParams;
   const l = `%${q.replace(/[%_]/g, "")}%`;
-  const rows = all<{ id: number; name: string; email: string; phone: string | null; created_at: string; orders: number; spent: number }>(
+  const rows = await all<{ id: number; name: string; email: string; phone: string | null; created_at: string; orders: number; spent: number }>(
     `SELECT u.id, u.name, u.email, u.phone, u.created_at,
        (SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id) orders,
        (SELECT COALESCE(SUM(total),0) FROM orders o WHERE o.user_id=u.id AND o.status NOT IN ('cancelled','returned')) spent

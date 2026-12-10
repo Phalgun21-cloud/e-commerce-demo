@@ -10,10 +10,10 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
   await requireStaff();
   const { q = "", low, ok, err } = await searchParams;
   const l = `%${q.replace(/[%_]/g, "")}%`;
-  const rows = all<{ id: number; sku: string; name: string; label: string; stock: number; low_stock: number }>(
+  const rows = await all<{ id: number; sku: string; name: string; label: string; stock: number; low_stock: number }>(
     `SELECT v.id, v.sku, p.name, v.label, v.stock, v.low_stock FROM variants v JOIN products p ON p.id=v.product_id
      WHERE p.archived=0 AND (p.name LIKE ? OR v.sku LIKE ?) ${low ? "AND v.stock<=v.low_stock" : ""} ORDER BY (v.stock<=v.low_stock) DESC, p.name, v.id LIMIT 80`, l, l);
-  const tx = all<{ at: string; sku: string; name: string; delta: number; reason: string; ref: string | null; actor: string }>(
+  const tx = await all<{ at: string; sku: string; name: string; delta: number; reason: string; ref: string | null; actor: string }>(
     `SELECT t.at, v.sku, p.name, t.delta, t.reason, t.ref, t.actor FROM inventory_tx t JOIN variants v ON v.id=t.variant_id JOIN products p ON p.id=v.product_id ORDER BY t.id DESC LIMIT 20`);
   return (
     <div className="space-y-4">

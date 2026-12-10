@@ -10,7 +10,7 @@ type SP = Record<string, string | undefined>;
 
 export default async function Orders({ searchParams }: { searchParams: Promise<SP> }) {
   await requireStaff();
-  releaseExpired();
+  await releaseExpired();
   const sp = await searchParams;
   const q = (sp.q || "").trim(), status = sp.status || "", pay = sp.pay || "", method = sp.method || "";
   const page = Math.max(1, Number(sp.page) || 1), size = 15;
@@ -20,8 +20,8 @@ export default async function Orders({ searchParams }: { searchParams: Promise<S
   if (pay) { where.push("payment_status=?"); params.push(pay); }
   if (method === "cod" || method === "online") { where.push("payment_method=?"); params.push(method); }
   const w = where.length ? "WHERE " + where.join(" AND ") : "";
-  const total = one<{ n: number }>(`SELECT COUNT(*) n FROM orders ${w}`, ...params)!.n;
-  const rows = all<{ id: number; number: string; name: string; email: string; total: number; payment_method: string; payment_status: string; status: string; created_at: string }>(
+  const total = (await one<{ n: number }>(`SELECT COUNT(*) n FROM orders ${w}`, ...params))!.n;
+  const rows = await all<{ id: number; number: string; name: string; email: string; total: number; payment_method: string; payment_status: string; status: string; created_at: string }>(
     `SELECT id, number, name, email, total, payment_method, payment_status, status, created_at FROM orders ${w} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, size, (page - 1) * size);
   const pages = Math.max(1, Math.ceil(total / size));
   const link = (p: number) => { const u = new URLSearchParams(Object.entries({ q, status, pay, method, page: String(p) }).filter(([, v]) => v)); return `/admin/orders?${u}`; };

@@ -15,10 +15,10 @@ const PAY: Record<string, string> = { paid: "Paid online", pending: "Awaiting pa
 
 export default async function OrderSuccess({ searchParams }: { searchParams: Promise<{ o?: string; t?: string }> }) {
   const { o = "", t = "" } = await searchParams;
-  const d = orderByNumberAndToken(o, t);
+  const d = await orderByNumberAndToken(o, t);
   if (!d) notFound();
   const { order, items, history } = d;
-  const s = getSettings();
+  const s = await getSettings();
   const addr = JSON.parse(order.address) as { line1: string; line2?: string; city: string; state: string; pin: string };
   const days = order.status === "cancelled" ? null : "4–7 working days";
   const msg = `Hi, my order ${order.number} (${inr(order.total)}). Please confirm the details.`;

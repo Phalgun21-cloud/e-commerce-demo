@@ -17,8 +17,8 @@ function parse(text: string): [string, string][] {
   return text.split(/^Q:\s*/m).map((b) => b.trim()).filter(Boolean).map((b) => { const [q, ...a] = b.split("\n"); return [q.trim(), a.join(" ").trim()]; });
 }
 
-export default function Page() {
-  const s = getSettings();
+export default async function Page() {
+  const s = await getSettings();
   const items = s.faq ? parse(s.faq) : DEFAULT;
   return (
     <InfoPage title="Frequently Asked Questions">

@@ -15,7 +15,7 @@ import { Stars } from "@/components/Decor";
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const p = getProduct((await params).slug);
+  const p = await getProduct((await params).slug);
   if (!p) return { title: "Product not found" };
   const img = p.images[0]?.src;
   return { title: p.name, description: p.description.slice(0, 155), alternates: { canonical: `/products/${p.slug}` }, openGraph: { title: p.name, description: p.description.slice(0, 155), type: "website", images: img ? [img] : undefined } };
@@ -35,11 +35,11 @@ function Accordion({ title, children, open = false }: { title: string; children:
 const ROW = "w-[64cqw] sm:w-[40cqw] lg:w-[calc((100cqw-4.5rem)/4)]";
 
 export default async function ProductPage({ params }: Props) {
-  const p = getProduct((await params).slug);
+  const p = await getProduct((await params).slug);
   if (!p) notFound();
-  const s = getSettings();
-  const rel = related(p.id, p.category_id);
-  const look = complementary(p.id, p.category_id, 6);
+  const s = await getSettings();
+  const rel = await related(p.id, p.category_id);
+  const look = await complementary(p.id, p.category_id, 6);
   const inStock = p.variants.some((v) => v.stock > 0);
   const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const ld = {

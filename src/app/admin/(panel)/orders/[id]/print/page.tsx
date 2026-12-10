@@ -11,11 +11,11 @@ export const metadata = { title: "Print" };
 /** Printable packing slip or GST-style tax invoice (demo). Uses the print stylesheet in globals.css. */
 export default async function PrintDoc({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ doc?: string }> }) {
   await requireStaff();
-  const d = orderDetail(Number((await params).id));
+  const d = await orderDetail(Number((await params).id));
   if (!d) notFound();
   const invoice = (await searchParams).doc === "invoice";
   const { order: o, items } = d;
-  const s = getSettings();
+  const s = await getSettings();
   const addr = JSON.parse(o.address) as { line1: string; line2?: string; city: string; state: string; pin: string };
   // GST is included in prices. Split per line by its rate; intra-state shown as CGST+SGST halves (demo assumption).
   const lines = items.map((i) => {

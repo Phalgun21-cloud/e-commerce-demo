@@ -9,8 +9,8 @@ export const metadata = { title: "Enquiries" };
 
 export default async function Enquiries() {
   await requireStaff();
-  const s = getSettings();
-  const rows = all<{ id: number; kind: string; name: string; phone: string | null; email: string | null; message: string; status: string; created_at: string }>("SELECT * FROM enquiries ORDER BY status='done', id DESC LIMIT 100");
+  const s = await getSettings();
+  const rows = await all<{ id: number; kind: string; name: string; phone: string | null; email: string | null; message: string; status: string; created_at: string }>("SELECT * FROM enquiries ORDER BY status='done', id DESC LIMIT 100");
   return (
     <div className="space-y-4">
       <h1 className="text-2xl">Enquiries</h1>

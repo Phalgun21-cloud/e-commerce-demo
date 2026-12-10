@@ -6,8 +6,8 @@ import { RichText } from "@/components/RichText";
 
 export const metadata: Metadata = { title: "About Us", description: "Checkout makes streetwear and modern Western essentials for a generation that dresses for itself." };
 
-export default function About() {
-  const s = getSettings();
+export default async function About() {
+  const s = await getSettings();
   return (
     <div>
       <section className="relative h-[60svh] min-h-[360px] overflow-hidden bg-studio text-paper">

@@ -8,12 +8,12 @@ export const metadata: Metadata = { title: "Track your order" };
 
 export default async function Track({ searchParams }: { searchParams: Promise<{ number?: string; contact?: string }> }) {
   const { number = "", contact = "" } = await searchParams;
-  let result: ReturnType<typeof trackOrder> = null;
+  let result: Awaited<ReturnType<typeof trackOrder>> = null;
   let limited = false;
   const searched = Boolean(number && contact);
   if (searched) {
     if (!rateLimit(`track:${await clientIp()}`, 15, 10 * 60_000)) limited = true;
-    else result = trackOrder(number, contact);
+    else result = await trackOrder(number, contact);
   }
   return (
     <div className="mx-auto max-w-xl px-4 py-12 sm:px-6">

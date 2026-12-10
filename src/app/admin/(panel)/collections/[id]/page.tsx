@@ -11,9 +11,9 @@ export const metadata = { title: "Edit collection" };
 export default async function EditCollection({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff(["admin"]);
   const id = Number((await params).id);
-  const c = one<{ id: number; slug: string; name: string; blurb: string; image: string; sort: number }>("SELECT * FROM collections WHERE id=?", id);
+  const c = await one<{ id: number; slug: string; name: string; blurb: string; image: string; sort: number }>("SELECT * FROM collections WHERE id=?", id);
   if (!c) notFound();
-  const products = all<{ id: number; name: string; department: string; inCol: number }>(
+  const products = await all<{ id: number; name: string; department: string; inCol: number }>(
     "SELECT p.id, p.name, p.department, EXISTS(SELECT 1 FROM product_collections pc WHERE pc.product_id=p.id AND pc.collection_id=?) AS inCol FROM products p WHERE p.archived=0 ORDER BY p.department, p.name", id);
   return (
     <div className="max-w-5xl space-y-4">

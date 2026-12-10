@@ -11,8 +11,8 @@ import { getSettings } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
-export default function ShopLayout({ children }: { children: React.ReactNode }) {
-  const s = getSettings();
+export default async function ShopLayout({ children }: { children: React.ReactNode }) {
+  const s = await getSettings();
   // Announcement messages are edited in Admin > Content (separated by "|").
   const offers = s.announcement.split("|").map((x) => x.trim()).filter(Boolean);
   return (

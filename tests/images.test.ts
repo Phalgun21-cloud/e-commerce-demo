@@ -6,7 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 
-process.env.DATABASE_PATH = ":memory:";
+import fsx from "node:fs";
+import pathx from "node:path";
+process.env.DATABASE_SEED = "0"; // start empty, not from the demo snapshot
+process.env.DATABASE_PATH = pathx.join(fsx.mkdtempSync(pathx.join(os.tmpdir(), "akimg-")), "test.db");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ak-uploads-"));
 process.env.UPLOAD_DIR = tmp;
 const { all } = await import("../src/server/db.ts");
@@ -18,8 +21,8 @@ const jpgWithExif = await sharp({ create: { width: 40, height: 30, channels: 3, 
   .jpeg().withMetadata({ exif: { IFD0: { Copyright: "secret-owner", Artist: "someone" } } }).toBuffer();
 const webp = await sharp({ create: { width: 10, height: 10, channels: 3, background: "#fff" } }).webp().toBuffer();
 
-test("migration adds products.images (idempotent)", () => {
-  const cols = all<{ name: string }>("PRAGMA table_info(products)").map((c) => c.name);
+test("migration adds products.images (idempotent)", async () => {
+  const cols = (await all<{ name: string }>("PRAGMA table_info(products)")).map((c) => c.name);
   assert.ok(cols.includes("images"));
 });
 

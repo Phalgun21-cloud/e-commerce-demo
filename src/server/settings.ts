@@ -31,13 +31,13 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   faq: "",
 };
 
-export function getSettings(): Record<string, string> {
-  const rows = all<{ key: string; value: string }>("SELECT key, value FROM settings");
+export async function getSettings(): Promise<Record<string, string>> {
+  const rows = await all<{ key: string; value: string }>("SELECT key, value FROM settings");
   const out = { ...SETTING_DEFAULTS };
   for (const r of rows) out[r.key] = r.value;
   return out;
 }
 
-export function setSetting(key: string, value: string) {
-  run("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", key, value);
+export async function setSetting(key: string, value: string) {
+  await run("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", key, value);
 }

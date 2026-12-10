@@ -30,10 +30,10 @@ export type CouponResult =
   | { ok: true; code: string; discount: number }
   | { ok: false; error: string };
 
-export function validateCoupon(codeRaw: string | undefined, subtotal: number): CouponResult | null {
+export async function validateCoupon(codeRaw: string | undefined, subtotal: number): Promise<CouponResult | null> {
   const code = (codeRaw || "").trim().toUpperCase();
   if (!code) return null;
-  const c = one<{
+  const c = await one<{
     code: string; type: "percent" | "fixed"; value: number; min_order: number; max_discount: number | null;
     expires_at: string | null; usage_limit: number | null; used: number; active: number;
   }>("SELECT * FROM coupons WHERE code=?", code);
@@ -64,19 +64,19 @@ export interface Quote {
   delivery: "standard" | "express"; expressFee: number;
 }
 
-export function quoteCart(
+export async function quoteCart(
   items: { variantId: number; qty: number }[],
   couponCode: string | undefined,
   method: "online" | "cod",
   delivery: "standard" | "express" = "standard",
-): Quote {
-  const s = getSettings();
+): Promise<Quote> {
+  const s = await getSettings();
   const merged = new Map<number, number>();
   for (const it of items) merged.set(it.variantId, Math.min(20, (merged.get(it.variantId) || 0) + it.qty));
   const lines: QuoteLine[] = [];
   const issues: Quote["issues"] = [];
   for (const [variantId, qty] of merged) {
-    const r = one<{
+    const r = await one<{
       vid: number; sku: string; label: string; colour: string; stock: number; pid: number; slug: string; name: string;
       price: number; gst_rate: number; art_hue: number; art_kind: string; images: string;
     }>(
@@ -89,10 +89,10 @@ export function quoteCart(
     lines.push({ variantId, productId: r.pid, slug: r.slug, name: r.name, variantLabel: r.label, colour: r.colour, sku: r.sku,
       qty: q, unitPrice: r.price, gstRate: r.gst_rate, stock: r.stock, artHue: r.art_hue, artKind: r.art_kind,
       image: (() => { const i = getProductImages(r.slug, r.images, r.name)[0]; return i ? { src: i.src, alt: i.alt, blur: i.blur } : null; })(),
-      options: all<{ id: number; label: string; colour: string; stock: number }>("SELECT id, label, colour, stock FROM variants WHERE product_id=? ORDER BY id", r.pid) });
+      options: await all<{ id: number; label: string; colour: string; stock: number }>("SELECT id, label, colour, stock FROM variants WHERE product_id=? ORDER BY id", r.pid) });
   }
   const subtotal = lines.reduce((a, l) => a + l.unitPrice * l.qty, 0);
-  const cr = validateCoupon(couponCode, subtotal);
+  const cr = await validateCoupon(couponCode, subtotal);
   const discount = cr && cr.ok ? cr.discount : 0;
   const t = computeTotals(lines.map((l) => ({ unitPrice: l.unitPrice, qty: l.qty, gstRate: l.gstRate })), discount,
     { freeAbove: Number(s.free_shipping_above), flat: Number(s.flat_shipping), codFee: Number(s.cod_fee), expressFee: Number(s.express_fee || 0) }, method, delivery);
@@ -139,14 +139,14 @@ export interface CheckoutResult {
   orderId: number; number: string; token: string; method: "online" | "cod"; total: number; gateway: GatewayOrder | null; duplicate: boolean;
 }
 
-function nextOrderNumber(): string {
-  const cur = Number(one<{ value: string }>("SELECT value FROM settings WHERE key='order_seq'")?.value ?? 0) + 1;
-  setSetting("order_seq", String(cur));
+async function nextOrderNumber(): Promise<string> {
+  const cur = Number((await one<{ value: string }>("SELECT value FROM settings WHERE key='order_seq'"))?.value ?? 0) + 1;
+  await setSetting("order_seq", String(cur));
   return `${brand.orderPrefix}-${new Date().getFullYear()}-${String(cur).padStart(6, "0")}`;
 }
 
-function existingByIdem(idemKey: string): CheckoutResult | null {
-  const o = one<{ id: number; number: string; access_token: string; payment_method: "online" | "cod"; total: number; gateway_order_id: string | null; payment_status: string }>(
+async function existingByIdem(idemKey: string): Promise<CheckoutResult | null> {
+  const o = await one<{ id: number; number: string; access_token: string; payment_method: "online" | "cod"; total: number; gateway_order_id: string | null; payment_status: string }>(
     "SELECT id, number, access_token, payment_method, total, gateway_order_id, payment_status FROM orders WHERE idem_key=?", idemKey);
   if (!o) return null;
   return {
@@ -159,11 +159,11 @@ function existingByIdem(idemKey: string): CheckoutResult | null {
 
 export async function createOrder(raw: unknown, userId: number | null): Promise<CheckoutResult> {
   const input = checkoutSchema.parse(raw);
-  releaseExpired();
-  const dup = existingByIdem(input.idemKey);
+  await releaseExpired();
+  const dup = await existingByIdem(input.idemKey);
   if (dup) return dup;
 
-  const s = getSettings();
+  const s = await getSettings();
   const pin = checkPin(input.address.pin);
   if (!pin.serviceable) throw new CheckoutError(pin.message);
   if (input.method === "cod") {
@@ -173,7 +173,7 @@ export async function createOrder(raw: unknown, userId: number | null): Promise<
     throw new CheckoutError("Online payment is currently unavailable.");
   }
 
-  const q = quoteCart(input.items, input.coupon, input.method, input.delivery);
+  const q = await quoteCart(input.items, input.coupon, input.method, input.delivery);
   if (q.issues.length) throw new CheckoutError(q.issues[0].message, 409);
   if (!q.lines.length) throw new CheckoutError("Your cart is empty.");
   if (input.coupon && q.couponError) throw new CheckoutError(q.couponError);
@@ -184,19 +184,19 @@ export async function createOrder(raw: unknown, userId: number | null): Promise<
   const token = randomToken(24);
   let result: CheckoutResult;
   try {
-    result = tx(() => {
+    result = await tx(async () => {
       // Atomic stock guard: the UPDATE only succeeds if enough stock remains.
       for (const l of q.lines) {
-        const r = run("UPDATE variants SET stock = stock - ? WHERE id = ? AND stock >= ?", l.qty, l.variantId, l.qty);
+        const r = await run("UPDATE variants SET stock = stock - ? WHERE id = ? AND stock >= ?", l.qty, l.variantId, l.qty);
         if (r.changes !== 1) throw new CheckoutError(`Sorry, ${l.name} (${l.variantLabel}) just sold out.`, 409);
       }
       if (q.coupon) {
-        const r = run("UPDATE coupons SET used = used + 1 WHERE code=? AND active=1 AND (usage_limit IS NULL OR used < usage_limit)", q.coupon.code);
+        const r = await run("UPDATE coupons SET used = used + 1 WHERE code=? AND active=1 AND (usage_limit IS NULL OR used < usage_limit)", q.coupon.code);
         if (r.changes !== 1) throw new CheckoutError("This coupon has reached its usage limit.");
       }
-      const number = nextOrderNumber();
+      const number = await nextOrderNumber();
       const now = nowIso();
-      const o = run(
+      const o = await run(
         `INSERT INTO orders(number,user_id,email,name,phone,address,subtotal,discount,shipping,cod_fee,tax,total,
            payment_method,payment_status,status,coupon_code,idem_key,access_token,created_at,updated_at,billing,delivery_method)
          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -205,19 +205,19 @@ export async function createOrder(raw: unknown, userId: number | null): Promise<
         input.method, input.method === "cod" ? "cod_pending" : "pending", "pending",
         q.coupon?.code ?? null, input.idemKey, token, now, now, input.billing ? JSON.stringify(input.billing) : null, input.delivery);
       for (const l of q.lines) {
-        run(`INSERT INTO order_items(order_id,variant_id,product_id,name,variant_label,sku,qty,unit_price,gst_rate) VALUES(?,?,?,?,?,?,?,?,?)`,
+        await run(`INSERT INTO order_items(order_id,variant_id,product_id,name,variant_label,sku,qty,unit_price,gst_rate) VALUES(?,?,?,?,?,?,?,?,?)`,
           o.id, l.variantId, l.productId, l.name, l.variantLabel, l.sku, l.qty, l.unitPrice, l.gstRate);
-        run(`INSERT INTO inventory_tx(variant_id,delta,reason,ref,actor,at) VALUES(?,?,?,?,?,?)`,
+        await run(`INSERT INTO inventory_tx(variant_id,delta,reason,ref,actor,at) VALUES(?,?,?,?,?,?)`,
           l.variantId, -l.qty, "order_placed", number, "system", now);
       }
-      run(`INSERT INTO order_history(order_id,from_status,to_status,actor,note,at) VALUES(?,?,?,?,?,?)`,
+      await run(`INSERT INTO order_history(order_id,from_status,to_status,actor,note,at) VALUES(?,?,?,?,?,?)`,
         o.id, null, "pending", "customer", input.method === "cod" ? "Order placed (COD)" : "Order placed, awaiting payment", now);
       return { orderId: o.id, number, token, method: input.method, total: q.total, gateway: null, duplicate: false };
     });
   } catch (e) {
     // A concurrent request with the same idempotency key may have won the race.
     if (e instanceof Error && /UNIQUE constraint failed: orders.idem_key/.test(e.message)) {
-      const again = existingByIdem(input.idemKey);
+      const again = await existingByIdem(input.idemKey);
       if (again) return again;
     }
     throw e;
@@ -226,10 +226,10 @@ export async function createOrder(raw: unknown, userId: number | null): Promise<
   if (input.method === "online") {
     try {
       const g = await createGatewayOrder(result.total, result.number);
-      run("UPDATE orders SET gateway_order_id=? WHERE id=?", g.id, result.orderId);
+      await run("UPDATE orders SET gateway_order_id=? WHERE id=?", g.id, result.orderId);
       result.gateway = g;
     } catch {
-      changeStatus(result.orderId, "cancelled", "system", "Payment gateway unavailable");
+      await changeStatus(result.orderId, "cancelled", "system", "Payment gateway unavailable");
       throw new CheckoutError("Payment gateway is unavailable. Please try again or choose cash on delivery.", 502);
     }
   }
@@ -239,61 +239,61 @@ export async function createOrder(raw: unknown, userId: number | null): Promise<
 // ---------- payments ----------
 export type PayResult = { ok: true; number: string; token: string; already?: boolean } | { ok: false; reason: "invalid" | "expired" | "notfound" };
 
-export function confirmPayment(gatewayOrderId: string, paymentId: string, signature: string | null): PayResult {
+export async function confirmPayment(gatewayOrderId: string, paymentId: string, signature: string | null): Promise<PayResult> {
   // signature === null means the caller already verified a webhook signature.
   if (signature !== null && !verifyPaymentSignature(gatewayOrderId, paymentId, signature)) return { ok: false, reason: "invalid" };
-  const o = one<{ id: number; number: string; access_token: string; status: OrderStatus; payment_status: string }>(
+  const o = await one<{ id: number; number: string; access_token: string; status: OrderStatus; payment_status: string }>(
     "SELECT id, number, access_token, status, payment_status FROM orders WHERE gateway_order_id=?", gatewayOrderId);
   if (!o) return { ok: false, reason: "notfound" };
   if (o.payment_status === "paid") return { ok: true, number: o.number, token: o.access_token, already: true };
   const now = nowIso();
   if (o.status === "cancelled") {
-    tx(() => {
-      run("UPDATE orders SET payment_status='paid', gateway_payment_id=?, updated_at=? WHERE id=?", paymentId, now, o.id);
-      run("INSERT INTO order_notes(order_id,author,body,at) VALUES(?,?,?,?)", o.id, "system",
+    await tx(async () => {
+      await run("UPDATE orders SET payment_status='paid', gateway_payment_id=?, updated_at=? WHERE id=?", paymentId, now, o.id);
+      await run("INSERT INTO order_notes(order_id,author,body,at) VALUES(?,?,?,?)", o.id, "system",
         "Payment received after the order was cancelled/expired. Refund required.", now);
     });
     return { ok: false, reason: "expired" };
   }
-  tx(() => {
-    run("UPDATE orders SET payment_status='paid', gateway_payment_id=?, status='confirmed', updated_at=? WHERE id=? AND payment_status<>'paid'", paymentId, now, o.id);
-    run("INSERT INTO order_history(order_id,from_status,to_status,actor,note,at) VALUES(?,?,?,?,?,?)",
+  await tx(async () => {
+    await run("UPDATE orders SET payment_status='paid', gateway_payment_id=?, status='confirmed', updated_at=? WHERE id=? AND payment_status<>'paid'", paymentId, now, o.id);
+    await run("INSERT INTO order_history(order_id,from_status,to_status,actor,note,at) VALUES(?,?,?,?,?,?)",
       o.id, o.status, "confirmed", "system", "Payment verified", now);
   });
   return { ok: true, number: o.number, token: o.access_token };
 }
 
-export function markPaymentFailed(gatewayOrderId: string) {
-  run("UPDATE orders SET payment_status='failed', updated_at=? WHERE gateway_order_id=? AND payment_status='pending'", nowIso(), gatewayOrderId);
+export async function markPaymentFailed(gatewayOrderId: string) {
+  await run("UPDATE orders SET payment_status='failed', updated_at=? WHERE gateway_order_id=? AND payment_status='pending'", nowIso(), gatewayOrderId);
 }
 
 // ---------- reservation expiry ----------
-export function releaseExpired() {
+export async function releaseExpired() {
   const cutoff = new Date(Date.now() - RESERVATION_MINUTES * 60_000).toISOString();
-  const stale = all<{ id: number }>(
+  const stale = await all<{ id: number }>(
     "SELECT id FROM orders WHERE payment_method='online' AND payment_status IN ('pending','failed') AND status='pending' AND created_at < ?", cutoff);
-  for (const o of stale) changeStatus(o.id, "cancelled", "system", "Payment not completed in time");
+  for (const o of stale) await changeStatus(o.id, "cancelled", "system", "Payment not completed in time");
 }
 
 // ---------- status changes ----------
-function restoreStock(orderId: number, number: string, reason: string, actor: string) {
-  const o = one<{ stock_restored: number; coupon_code: string | null }>("SELECT stock_restored, coupon_code FROM orders WHERE id=?", orderId);
+async function restoreStock(orderId: number, number: string, reason: string, actor: string) {
+  const o = await one<{ stock_restored: number; coupon_code: string | null }>("SELECT stock_restored, coupon_code FROM orders WHERE id=?", orderId);
   if (!o || o.stock_restored) return;
-  const items = all<{ variant_id: number; qty: number }>("SELECT variant_id, qty FROM order_items WHERE order_id=?", orderId);
+  const items = await all<{ variant_id: number; qty: number }>("SELECT variant_id, qty FROM order_items WHERE order_id=?", orderId);
   const now = nowIso();
   for (const it of items) {
-    run("UPDATE variants SET stock = stock + ? WHERE id=?", it.qty, it.variant_id);
-    run("INSERT INTO inventory_tx(variant_id,delta,reason,ref,actor,at) VALUES(?,?,?,?,?,?)", it.variant_id, it.qty, reason, number, actor, now);
+    await run("UPDATE variants SET stock = stock + ? WHERE id=?", it.qty, it.variant_id);
+    await run("INSERT INTO inventory_tx(variant_id,delta,reason,ref,actor,at) VALUES(?,?,?,?,?,?)", it.variant_id, it.qty, reason, number, actor, now);
   }
-  if (o.coupon_code) run("UPDATE coupons SET used = MAX(0, used - 1) WHERE code=?", o.coupon_code);
-  run("UPDATE orders SET stock_restored=1 WHERE id=?", orderId);
+  if (o.coupon_code) await run("UPDATE coupons SET used = MAX(0, used - 1) WHERE code=?", o.coupon_code);
+  await run("UPDATE orders SET stock_restored=1 WHERE id=?", orderId);
 }
 
 export type ChangeResult = { ok: true } | { ok: false; error: string };
 
-export function changeStatus(orderId: number, to: OrderStatus, actor: string, note?: string): ChangeResult {
-  return tx(() => {
-    const o = one<{ id: number; number: string; status: OrderStatus; payment_status: string; payment_method: string }>(
+export async function changeStatus(orderId: number, to: OrderStatus, actor: string, note?: string): Promise<ChangeResult> {
+  return await tx(async () => {
+    const o = await one<{ id: number; number: string; status: OrderStatus; payment_status: string; payment_method: string }>(
       "SELECT id, number, status, payment_status, payment_method FROM orders WHERE id=?", orderId);
     if (!o) return { ok: false, error: "Order not found." };
     if (!(STATUSES as readonly string[]).includes(to)) return { ok: false, error: "Unknown status." };
@@ -301,21 +301,21 @@ export function changeStatus(orderId: number, to: OrderStatus, actor: string, no
     const now = nowIso();
     let payment = o.payment_status;
     if (to === "cancelled" || to === "returned") {
-      restoreStock(o.id, o.number, to === "cancelled" ? "order_cancelled" : "order_returned", actor);
+      await restoreStock(o.id, o.number, to === "cancelled" ? "order_cancelled" : "order_returned", actor);
       if (to === "cancelled") {
         if (o.payment_method === "cod") payment = "void";
         else if (o.payment_status === "pending") payment = "failed";
       }
     }
     if (to === "delivered" && o.payment_status === "cod_pending") payment = "cod_collected";
-    run("UPDATE orders SET status=?, payment_status=?, updated_at=? WHERE id=?", to, payment, now, o.id);
-    run("INSERT INTO order_history(order_id,from_status,to_status,actor,note,at) VALUES(?,?,?,?,?,?)", o.id, o.status, to, actor, note ?? null, now);
+    await run("UPDATE orders SET status=?, payment_status=?, updated_at=? WHERE id=?", to, payment, now, o.id);
+    await run("INSERT INTO order_history(order_id,from_status,to_status,actor,note,at) VALUES(?,?,?,?,?,?)", o.id, o.status, to, actor, note ?? null, now);
     return { ok: true };
   });
 }
 
 export async function refundOrder(orderId: number, actor: string): Promise<ChangeResult> {
-  const o = one<{ id: number; total: number; payment_status: string; payment_method: string; gateway_payment_id: string | null; status: OrderStatus }>(
+  const o = await one<{ id: number; total: number; payment_status: string; payment_method: string; gateway_payment_id: string | null; status: OrderStatus }>(
     "SELECT id, total, payment_status, payment_method, gateway_payment_id, status FROM orders WHERE id=?", orderId);
   if (!o) return { ok: false, error: "Order not found." };
   if (o.payment_method !== "online" || o.payment_status !== "paid" || !o.gateway_payment_id) return { ok: false, error: "Only paid online orders can be refunded." };
@@ -323,27 +323,27 @@ export async function refundOrder(orderId: number, actor: string): Promise<Chang
   const r = await refundPayment(o.gateway_payment_id, o.total);
   if (!r.ok) return { ok: false, error: "The gateway rejected the refund. Try again from the Razorpay dashboard." };
   const now = nowIso();
-  run("UPDATE orders SET payment_status='refunded', updated_at=? WHERE id=?", now, o.id);
-  run("INSERT INTO order_notes(order_id,author,body,at) VALUES(?,?,?,?)", o.id, actor, `Refund of ₹${o.total} issued (${r.id}).`, now);
+  await run("UPDATE orders SET payment_status='refunded', updated_at=? WHERE id=?", now, o.id);
+  await run("INSERT INTO order_notes(order_id,author,body,at) VALUES(?,?,?,?)", o.id, actor, `Refund of ₹${o.total} issued (${r.id}).`, now);
   return { ok: true };
 }
 
-export function addNote(orderId: number, author: string, body: string) {
+export async function addNote(orderId: number, author: string, body: string) {
   const b = body.trim().slice(0, 1000);
   if (!b) return;
-  run("INSERT INTO order_notes(order_id,author,body,at) VALUES(?,?,?,?)", orderId, author, b, nowIso());
+  await run("INSERT INTO order_notes(order_id,author,body,at) VALUES(?,?,?,?)", orderId, author, b, nowIso());
 }
 
-export function setTracking(orderId: number, courier: string, awb: string) {
-  run("UPDATE orders SET tracking_courier=?, tracking_awb=?, updated_at=? WHERE id=?", courier.trim().slice(0, 40), awb.trim().slice(0, 40), nowIso(), orderId);
+export async function setTracking(orderId: number, courier: string, awb: string) {
+  await run("UPDATE orders SET tracking_courier=?, tracking_awb=?, updated_at=? WHERE id=?", courier.trim().slice(0, 40), awb.trim().slice(0, 40), nowIso(), orderId);
 }
 
-export function adjustStock(variantId: number, delta: number, reason: string, actor: string): ChangeResult {
+export async function adjustStock(variantId: number, delta: number, reason: string, actor: string): Promise<ChangeResult> {
   if (!Number.isInteger(delta) || delta === 0) return { ok: false, error: "Enter a non-zero whole number." };
-  return tx(() => {
-    const r = run("UPDATE variants SET stock = stock + ? WHERE id=? AND stock + ? >= 0", delta, variantId, delta);
+  return await tx(async () => {
+    const r = await run("UPDATE variants SET stock = stock + ? WHERE id=? AND stock + ? >= 0", delta, variantId, delta);
     if (r.changes !== 1) return { ok: false, error: "Stock cannot go below zero." };
-    run("INSERT INTO inventory_tx(variant_id,delta,reason,ref,actor,at) VALUES(?,?,?,?,?,?)", variantId, delta, reason.trim().slice(0, 80) || "manual_adjustment", null, actor, nowIso());
+    await run("INSERT INTO inventory_tx(variant_id,delta,reason,ref,actor,at) VALUES(?,?,?,?,?,?)", variantId, delta, reason.trim().slice(0, 80) || "manual_adjustment", null, actor, nowIso());
     return { ok: true };
   });
 }
@@ -358,25 +358,25 @@ export interface OrderRow {
 }
 export interface OrderItemRow { id: number; name: string; variant_label: string; sku: string; qty: number; unit_price: number; product_id: number }
 
-export function orderDetail(id: number) {
-  const order = one<OrderRow>("SELECT * FROM orders WHERE id=?", id);
+export async function orderDetail(id: number) {
+  const order = await one<OrderRow>("SELECT * FROM orders WHERE id=?", id);
   if (!order) return null;
   return {
     order,
-    items: all<OrderItemRow>("SELECT * FROM order_items WHERE order_id=?", id),
-    history: all<{ from_status: string | null; to_status: string; actor: string; note: string | null; at: string }>("SELECT * FROM order_history WHERE order_id=? ORDER BY id", id),
-    notes: all<{ author: string; body: string; at: string }>("SELECT * FROM order_notes WHERE order_id=? ORDER BY id DESC", id),
+    items: await all<OrderItemRow>("SELECT * FROM order_items WHERE order_id=?", id),
+    history: await all<{ from_status: string | null; to_status: string; actor: string; note: string | null; at: string }>("SELECT * FROM order_history WHERE order_id=? ORDER BY id", id),
+    notes: await all<{ author: string; body: string; at: string }>("SELECT * FROM order_notes WHERE order_id=? ORDER BY id DESC", id),
   };
 }
 
-export function orderByNumberAndToken(number: string, token: string) {
-  const o = one<{ id: number; access_token: string }>("SELECT id, access_token FROM orders WHERE number=?", number);
+export async function orderByNumberAndToken(number: string, token: string) {
+  const o = await one<{ id: number; access_token: string }>("SELECT id, access_token FROM orders WHERE number=?", number);
   if (!o || !token || o.access_token !== token) return null;
   return orderDetail(o.id);
 }
 
-export function trackOrder(number: string, contact: string) {
-  const o = one<{ id: number; phone: string; email: string }>("SELECT id, phone, email FROM orders WHERE number=?", number.trim().toUpperCase());
+export async function trackOrder(number: string, contact: string) {
+  const o = await one<{ id: number; phone: string; email: string }>("SELECT id, phone, email FROM orders WHERE number=?", number.trim().toUpperCase());
   const c = contact.trim().toLowerCase();
   if (!o) return null;
   const digits = c.replace(/\D/g, "").slice(-10);

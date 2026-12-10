@@ -10,9 +10,9 @@ export const metadata = { title: "Content" };
 
 export default async function Content() {
   await requireStaff(["admin"]);
-  const s = getSettings();
-  const tms = all<{ id: number; name: string; body: string; product: string; approved: number }>("SELECT * FROM testimonials ORDER BY sort, id");
-  const gallery = all<{ id: number; src: string; alt: string; link: string }>("SELECT * FROM gallery ORDER BY sort, id");
+  const s = await getSettings();
+  const tms = await all<{ id: number; name: string; body: string; product: string; approved: number }>("SELECT * FROM testimonials ORDER BY sort, id");
+  const gallery = await all<{ id: number; src: string; alt: string; link: string }>("SELECT * FROM gallery ORDER BY sort, id");
   const area = (k: string, label: string, rows = 3, hint?: string) => (
     <div><label className="label" htmlFor={k}>{label}</label><textarea id={k} name={k} rows={rows} defaultValue={s[k]} className="field" />{hint && <p className="mt-1 text-xs text-muted">{hint}</p>}</div>
   );

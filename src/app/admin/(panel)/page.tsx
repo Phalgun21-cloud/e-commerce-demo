@@ -9,7 +9,7 @@ export const metadata = { title: "Overview" };
 export default async function Overview({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const u = await requireStaff();
   const days = [7, 30, 90].includes(Number((await searchParams).days)) ? Number((await searchParams).days) : 30;
-  const o = overview(days);
+  const o = await overview(days);
   const admin = u.role === "admin";
   return (
     <div className="space-y-6">

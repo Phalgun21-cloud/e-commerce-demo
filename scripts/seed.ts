@@ -1,6 +1,6 @@
 // Demo data seed. Resets all data, then inserts products, customers, orders and coupons.
 // Usage: npm run seed   (ADMIN_EMAIL / ADMIN_PASSWORD optional; random password printed if unset)
-import { db, run, tx, one } from "../src/server/db.ts";
+import { db, run, tx, one } from "../src/server/dbsync.ts";
 import { hashPassword, randomToken } from "../src/server/util.ts";
 import { computeTotals } from "../src/server/pricing.ts";
 import { SETTING_DEFAULTS } from "../src/server/settings.ts";

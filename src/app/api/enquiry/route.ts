@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   try {
     const b = schema.parse(await req.json());
     if (!b.phone && !b.email) return bad("Please give a phone number or email so we can reply.");
-    run("INSERT INTO enquiries(kind,name,phone,email,message,status,created_at) VALUES(?,?,?,?,?,?,?)", b.kind, b.name, b.phone || null, b.email || null, b.message, "new", nowIso());
+    await run("INSERT INTO enquiries(kind,name,phone,email,message,status,created_at) VALUES(?,?,?,?,?,?,?)", b.kind, b.name, b.phone || null, b.email || null, b.message, "new", nowIso());
     return Response.json({ ok: true });
   } catch (e) { return handleError(e); }
 }

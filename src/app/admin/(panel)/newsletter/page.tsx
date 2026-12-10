@@ -6,7 +6,7 @@ export const metadata = { title: "Newsletter" };
 
 export default async function Newsletter() {
   await requireStaff(["admin"]);
-  const subs = all<{ email: string; created_at: string }>("SELECT email, created_at FROM newsletter ORDER BY created_at DESC");
+  const subs = await all<{ email: string; created_at: string }>("SELECT email, created_at FROM newsletter ORDER BY created_at DESC");
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl">Newsletter subscribers</h1>

@@ -11,13 +11,13 @@ export const metadata = { title: "Order" };
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
   const u = await requireStaff();
-  const d = orderDetail(Number((await params).id));
+  const d = await orderDetail(Number((await params).id));
   if (!d) notFound();
   const sp = await searchParams;
   const { order: o, items, history, notes } = d;
   const addr = JSON.parse(o.address) as { line1: string; line2?: string; city: string; state: string; pin: string };
   const next = TRANSITIONS[o.status as OrderStatus];
-  const s = getSettings();
+  const s = await getSettings();
   const msg = `Hi ${o.name.split(" ")[0]}, update on your order ${o.number}: it is now ${o.status}.${o.tracking_awb ? ` Tracking: ${o.tracking_courier} ${o.tracking_awb}.` : ""} Thank you for shopping with ${s.store_name}.`;
   const canRefund = u.role === "admin" && o.payment_method === "online" && o.payment_status === "paid" && ["cancelled", "returned"].includes(o.status);
   return (

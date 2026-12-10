@@ -18,8 +18,8 @@ const CHARTS: { id: string; title: string; note: string; cols: string[]; rows: (
     rows: [[25, 35, 29, 30], [27, 37, 29, 30], [29, 39, 29.5, 31], [31, 41, 29.5, 31], [33, 43, 30, 32], [35, 45, 30, 32]] },
 ];
 
-export default function SizeGuide() {
-  const s = getSettings();
+export default async function SizeGuide() {
+  const s = await getSettings();
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-8">
       <p className="eyebrow text-accent-dark">Fit &amp; sizing</p>

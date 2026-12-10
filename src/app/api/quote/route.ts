@@ -12,6 +12,6 @@ const schema = z.object({
 export async function POST(req: Request) {
   try {
     const b = schema.parse(await req.json());
-    return Response.json(quoteCart(b.items, b.coupon, b.method, b.delivery));
+    return Response.json(await quoteCart(b.items, b.coupon, b.method, b.delivery));
   } catch (e) { return handleError(e); }
 }

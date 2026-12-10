@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   try {
     const { webp, w, h } = await reencode(bytes);
     const stored = await storage().put(webp, { w, h });
-    run("INSERT INTO audit_logs(actor,action,detail,at) VALUES(?,?,?,?)", u.email, "image.upload", stored.src, new Date().toISOString());
+    await run("INSERT INTO audit_logs(actor,action,detail,at) VALUES(?,?,?,?)", u.email, "image.upload", stored.src, new Date().toISOString());
     return Response.json(stored);
   } catch {
     return bad("The image could not be processed. Try a different file.", 422);

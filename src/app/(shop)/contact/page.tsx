@@ -4,8 +4,8 @@ import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Contact us" };
 
-export default function Contact() {
-  const s = getSettings();
+export default async function Contact() {
+  const s = await getSettings();
   return (
     <div className="mx-auto grid max-w-5xl gap-12 px-4 py-12 sm:px-6 md:grid-cols-2">
       <div><h1 className="text-4xl sm:text-5xl">Contact us</h1>

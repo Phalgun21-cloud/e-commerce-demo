@@ -7,9 +7,9 @@ import { Reveal, RevealGroup, RevealItem } from "@/components/Reveal";
 
 export const metadata: Metadata = { title: "Collections", description: "Curated edits, streetwear and Western categories.", alternates: { canonical: "/collections" } };
 
-export default function Collections() {
-  const cols = collections();
-  const cats = categories();
+export default async function Collections() {
+  const cols = await collections();
+  const cats = await categories();
   return (
     <div className="mx-auto max-w-[1360px] px-4 pb-10 pt-10 sm:px-8">
       <p className="eyebrow text-accent-dark">Collections</p>

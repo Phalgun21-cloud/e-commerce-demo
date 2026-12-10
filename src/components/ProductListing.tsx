@@ -19,11 +19,11 @@ export async function ProductListing({ path, sp, base = {}, title, eyebrow, intr
 }) {
   const { opts, values, query } = parseListing(sp, base);
   const page = Math.max(1, Number((Array.isArray(sp.page) ? sp.page[0] : sp.page) || 1));
-  const res = listProducts({ ...opts, page, pageSize: 12 });
-  const cats = categories().filter((c) => !base.department || c.department === base.department);
-  const cols = collections();
-  const sizes = allSizes();
-  const colours = allColours();
+  const res = await listProducts({ ...opts, page, pageSize: 12 });
+  const cats = (await categories()).filter((c) => !base.department || c.department === base.department);
+  const cols = await collections();
+  const sizes = await allSizes();
+  const colours = await allColours();
   const qs = (over: Record<string, string>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...values, ...over })) if (v && !(k in base) && k !== "page") p.set(k, v);

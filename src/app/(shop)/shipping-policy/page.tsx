@@ -3,8 +3,8 @@ import { InfoPage } from "@/components/InfoPage";
 import { RichText } from "@/components/RichText";
 import { getSettings } from "@/server/settings";
 export const metadata: Metadata = { title: "Shipping Policy" };
-export default function Page() {
-  const s = getSettings();
+export default async function Page() {
+  const s = await getSettings();
   return (
     <InfoPage title="Shipping Policy" legal>
       {s.policy_shipping ? <RichText text={s.policy_shipping} /> : (<>

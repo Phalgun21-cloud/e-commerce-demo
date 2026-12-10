@@ -11,8 +11,8 @@ import { SAFE_SRC } from "@/server/images";
 import { OCCASIONS, STYLES } from "@/server/catalog";
 
 const enc = encodeURIComponent;
-function audit(actor: string, action: string, detail: string) {
-  run("INSERT INTO audit_logs(actor,action,detail,at) VALUES(?,?,?,?)", actor, action, detail.slice(0, 500), nowIso());
+async function audit(actor: string, action: string, detail: string) {
+  await run("INSERT INTO audit_logs(actor,action,detail,at) VALUES(?,?,?,?)", actor, action, detail.slice(0, 500), nowIso());
 }
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => Number(str(f, k));
@@ -21,8 +21,8 @@ const num = (f: FormData, k: string) => Number(str(f, k));
 export async function updateStatusAction(f: FormData) {
   const u = await requireStaff();
   const id = num(f, "orderId"); const to = str(f, "to") as OrderStatus;
-  const r = (STATUSES as readonly string[]).includes(to) ? changeStatus(id, to, u.email, str(f, "note") || undefined) : { ok: false as const, error: "Unknown status." };
-  if (r.ok) audit(u.email, "order.status", `#${id} -> ${to}`);
+  const r = (STATUSES as readonly string[]).includes(to) ? await changeStatus(id, to, u.email, str(f, "note") || undefined) : { ok: false as const, error: "Unknown status." };
+  if (r.ok) await audit(u.email, "order.status", `#${id} -> ${to}`);
   // Quick actions on the orders list send `back` so the user stays on the list.
   const back = str(f, "back");
   const base = back.startsWith("/admin/orders") && !back.includes("//") ? back : `/admin/orders/${id}`;
@@ -33,44 +33,44 @@ export async function updateStatusAction(f: FormData) {
 export async function moveOrderAction(orderId: number, to: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const u = await requireStaff();
   if (!(STATUSES as readonly string[]).includes(to)) return { ok: false, error: "Unknown status." };
-  const r = changeStatus(Number(orderId), to as OrderStatus, u.email, "Moved on fulfilment board");
+  const r = await changeStatus(Number(orderId), to as OrderStatus, u.email, "Moved on fulfilment board");
   if (!r.ok) return { ok: false, error: r.error };
-  audit(u.email, "order.status", `#${orderId} -> ${to} (board)`);
+  await audit(u.email, "order.status", `#${orderId} -> ${to} (board)`);
   revalidatePath("/admin/orders/board");
   return { ok: true };
 }
 export async function addNoteAction(f: FormData) {
   const u = await requireStaff(); const id = num(f, "orderId");
-  addNote(id, u.email, str(f, "body"));
+  await addNote(id, u.email, str(f, "body"));
   redirect(`/admin/orders/${id}?ok=${enc("Note added.")}`);
 }
 export async function trackingAction(f: FormData) {
   const u = await requireStaff(); const id = num(f, "orderId");
   if (!str(f, "awb")) redirect(`/admin/orders/${id}?err=${enc("Enter a tracking number.")}`);
-  setTracking(id, str(f, "courier") || "Courier", str(f, "awb"));
-  audit(u.email, "order.tracking", `#${id}`);
+  await setTracking(id, str(f, "courier") || "Courier", str(f, "awb"));
+  await audit(u.email, "order.tracking", `#${id}`);
   redirect(`/admin/orders/${id}?ok=${enc("Tracking saved.")}`);
 }
 export async function refundAction(f: FormData) {
   const u = await requireStaff(["admin"]); const id = num(f, "orderId");
   const r = await refundOrder(id, u.email);
-  if (r.ok) audit(u.email, "order.refund", `#${id}`);
+  if (r.ok) await audit(u.email, "order.refund", `#${id}`);
   redirect(`/admin/orders/${id}?${r.ok ? "ok=" + enc("Refund issued.") : "err=" + enc(r.error)}`);
 }
 
 // ---------- inventory (admin + staff) ----------
 export async function adjustStockAction(f: FormData) {
   const u = await requireStaff();
-  const r = adjustStock(num(f, "variantId"), Math.trunc(num(f, "delta")), str(f, "reason") || "manual_adjustment", u.email);
-  if (r.ok) audit(u.email, "stock.adjust", `variant ${str(f, "variantId")} ${str(f, "delta")}`);
+  const r = await adjustStock(num(f, "variantId"), Math.trunc(num(f, "delta")), str(f, "reason") || "manual_adjustment", u.email);
+  if (r.ok) await audit(u.email, "stock.adjust", `variant ${str(f, "variantId")} ${str(f, "delta")}`);
   redirect(`/admin/inventory?${r.ok ? "ok=" + enc("Stock updated.") : "err=" + enc(r.error)}${str(f, "q") ? "&q=" + enc(str(f, "q")) : ""}`);
 }
 
 export async function enquiryStatusAction(f: FormData) {
   const u = await requireStaff();
   const status = str(f, "status") === "done" ? "done" : "new";
-  run("UPDATE enquiries SET status=? WHERE id=?", status, num(f, "id"));
-  audit(u.email, "enquiry.status", `${str(f, "id")} ${status}`);
+  await run("UPDATE enquiries SET status=? WHERE id=?", status, num(f, "id"));
+  await audit(u.email, "enquiry.status", `${str(f, "id")} ${status}`);
   redirect("/admin/enquiries");
 }
 
@@ -114,48 +114,48 @@ export async function saveProductAction(f: FormData) {
   }
   let pid = id;
   try {
-    tx(() => {
+    await tx(async () => {
       if (id) {
-        const r = run(`UPDATE products SET name=?,description=?,specs=?,category_id=?,price=?,compare_price=?,gst_rate=?,featured=?,published=?,art_kind=?,art_hue=? WHERE id=? AND archived=0`,
+        const r = await run(`UPDATE products SET name=?,description=?,specs=?,category_id=?,price=?,compare_price=?,gst_rate=?,featured=?,published=?,art_kind=?,art_hue=? WHERE id=? AND archived=0`,
           d.name, d.description, JSON.stringify(specs), d.category_id, d.price, d.compare_price, d.gst_rate, featured, published, d.art_kind, d.art_hue, id);
         if (r.changes !== 1) throw new Error("Product not found.");
-        if (images !== null) run("UPDATE products SET images=? WHERE id=?", images, id);
-        run("UPDATE products SET department=?, occasions=?, style=?, custom_stitching=? WHERE id=?", department, occasions, style, customStitching, id);
+        if (images !== null) await run("UPDATE products SET images=? WHERE id=?", images, id);
+        await run("UPDATE products SET department=?, occasions=?, style=?, custom_stitching=? WHERE id=?", department, occasions, style, customStitching, id);
       } else {
         let slug = slugify(d.name) || "product"; let n = 2;
-        while (one("SELECT 1 FROM products WHERE slug=?", slug)) slug = `${slugify(d.name)}-${n++}`;
-        pid = run(`INSERT INTO products(slug,name,description,specs,category_id,price,compare_price,gst_rate,featured,published,art_kind,art_hue,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          slug, d.name, d.description, JSON.stringify(specs), d.category_id, d.price, d.compare_price, d.gst_rate, featured, published, d.art_kind, d.art_hue, nowIso()).id;
-        if (images !== null) run("UPDATE products SET images=? WHERE id=?", images, pid);
-        run("UPDATE products SET department=?, occasions=?, style=?, custom_stitching=?, is_demo=0 WHERE id=?", department, occasions, style, customStitching, pid);
+        while (await one("SELECT 1 FROM products WHERE slug=?", slug)) slug = `${slugify(d.name)}-${n++}`;
+        pid = (await run(`INSERT INTO products(slug,name,description,specs,category_id,price,compare_price,gst_rate,featured,published,art_kind,art_hue,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          slug, d.name, d.description, JSON.stringify(specs), d.category_id, d.price, d.compare_price, d.gst_rate, featured, published, d.art_kind, d.art_hue, nowIso())).id;
+        if (images !== null) await run("UPDATE products SET images=? WHERE id=?", images, pid);
+        await run("UPDATE products SET department=?, occasions=?, style=?, custom_stitching=?, is_demo=0 WHERE id=?", department, occasions, style, customStitching, pid);
       }
-      run("DELETE FROM product_collections WHERE product_id=?", pid);
-      for (const c of cols) run("INSERT OR IGNORE INTO product_collections(product_id,collection_id) VALUES(?,?)", pid, c);
+      await run("DELETE FROM product_collections WHERE product_id=?", pid);
+      for (const c of cols) await run("INSERT OR IGNORE INTO product_collections(product_id,collection_id) VALUES(?,?)", pid, c);
       // existing variants: label/colour only (stock goes through Inventory so every change is logged)
-      for (const v of all<{ id: number }>("SELECT id FROM variants WHERE product_id=?", pid)) {
+      for (const v of await all<{ id: number }>("SELECT id FROM variants WHERE product_id=?", pid)) {
         const label = str(f, `v_${v.id}_label`);
-        if (label) run("UPDATE variants SET label=?, colour=?, low_stock=? WHERE id=?", label.slice(0, 60), str(f, `v_${v.id}_colour`).slice(0, 40), Math.max(0, Math.trunc(num(f, `v_${v.id}_low`)) || 5), v.id);
+        if (label) await run("UPDATE variants SET label=?, colour=?, low_stock=? WHERE id=?", label.slice(0, 60), str(f, `v_${v.id}_colour`).slice(0, 40), Math.max(0, Math.trunc(num(f, `v_${v.id}_low`)) || 5), v.id);
       }
       for (let i = 0; i < 4; i++) {
         const label = str(f, `nv_${i}_label`); if (!label) continue;
         const stock = Math.max(0, Math.trunc(num(f, `nv_${i}_stock`)) || 0);
-        let k = (one<{ n: number }>("SELECT COUNT(*) n FROM variants WHERE product_id=?", pid)?.n ?? 0) + 1;
+        let k = ((await one<{ n: number }>("SELECT COUNT(*) n FROM variants WHERE product_id=?", pid))?.n ?? 0) + 1;
         let sku = `AK-${String(pid).padStart(3, "0")}-${k}`;
-        while (one("SELECT 1 FROM variants WHERE sku=?", sku)) sku = `AK-${String(pid).padStart(3, "0")}-${++k}`;
-        const v = run("INSERT INTO variants(sku,product_id,label,colour,stock) VALUES(?,?,?,?,?)", sku, pid, label.slice(0, 60), str(f, `nv_${i}_colour`).slice(0, 40), stock);
-        run("INSERT INTO inventory_tx(variant_id,delta,reason,ref,actor,at) VALUES(?,?,?,?,?,?)", v.id, stock, "opening_stock", null, u.email, nowIso());
+        while (await one("SELECT 1 FROM variants WHERE sku=?", sku)) sku = `AK-${String(pid).padStart(3, "0")}-${++k}`;
+        const v = await run("INSERT INTO variants(sku,product_id,label,colour,stock) VALUES(?,?,?,?,?)", sku, pid, label.slice(0, 60), str(f, `nv_${i}_colour`).slice(0, 40), stock);
+        await run("INSERT INTO inventory_tx(variant_id,delta,reason,ref,actor,at) VALUES(?,?,?,?,?,?)", v.id, stock, "opening_stock", null, u.email, nowIso());
       }
     });
   } catch (e) { redirect(`${back}?err=${enc(e instanceof Error ? e.message : "Could not save.")}`); }
-  audit(u.email, id ? "product.update" : "product.create", `#${pid} ${d.name}`);
+  await audit(u.email, id ? "product.update" : "product.create", `#${pid} ${d.name}`);
   redirect(`/admin/products/${pid}?ok=${enc("Saved.")}`);
 }
 
 export async function archiveProductAction(f: FormData) {
   const u = await requireStaff(["admin"]); const id = num(f, "id");
   // Archived instead of hard-deleted so past orders keep their product references.
-  run("UPDATE products SET archived=1, published=0 WHERE id=?", id);
-  audit(u.email, "product.archive", `#${id}`);
+  await run("UPDATE products SET archived=1, published=0 WHERE id=?", id);
+  await audit(u.email, "product.archive", `#${id}`);
   redirect(`/admin/products?ok=${enc("Product archived and hidden from the store.")}`);
 }
 
@@ -175,16 +175,16 @@ export async function createCouponAction(f: FormData) {
   if (!p.success) redirect(`/admin/coupons?err=${enc(p.error.issues[0].message)}`);
   const c = p.data;
   if (c.type === "percent" && c.value > 90) redirect(`/admin/coupons?err=${enc("Percentage cannot exceed 90.")}`);
-  if (one("SELECT 1 FROM coupons WHERE code=?", c.code)) redirect(`/admin/coupons?err=${enc("That code already exists.")}`);
+  if (await one("SELECT 1 FROM coupons WHERE code=?", c.code)) redirect(`/admin/coupons?err=${enc("That code already exists.")}`);
   const exp = c.expires ? new Date(c.expires + "T23:59:59+05:30").toISOString() : null;
-  run("INSERT INTO coupons(code,type,value,min_order,max_discount,expires_at,usage_limit,active) VALUES(?,?,?,?,?,?,?,1)", c.code, c.type, c.value, c.min_order, c.max_discount, exp, c.usage_limit);
-  audit(u.email, "coupon.create", c.code);
+  await run("INSERT INTO coupons(code,type,value,min_order,max_discount,expires_at,usage_limit,active) VALUES(?,?,?,?,?,?,?,1)", c.code, c.type, c.value, c.min_order, c.max_discount, exp, c.usage_limit);
+  await audit(u.email, "coupon.create", c.code);
   redirect(`/admin/coupons?ok=${enc("Coupon created.")}`);
 }
 export async function toggleCouponAction(f: FormData) {
   const u = await requireStaff(["admin"]); const id = num(f, "id");
-  run("UPDATE coupons SET active = 1 - active WHERE id=?", id);
-  audit(u.email, "coupon.toggle", `#${id}`);
+  await run("UPDATE coupons SET active = 1 - active WHERE id=?", id);
+  await audit(u.email, "coupon.toggle", `#${id}`);
   redirect("/admin/coupons");
 }
 
@@ -198,10 +198,10 @@ export async function saveSettingsAction(f: FormData) {
   if (wa && (wa.length < 10 || wa.length > 15)) redirect(`/admin/settings?err=${enc("WhatsApp number must include the country code, e.g. 919876543210.")}`);
   const ig = str(f, "instagram_url");
   if (ig && !/^https?:\/\//.test(ig)) redirect(`/admin/settings?err=${enc("Instagram link must start with https://")}`);
-  for (const k of TEXT) if (k in SETTING_DEFAULTS) setSetting(k, k === "whatsapp_number" ? wa : str(f, k).slice(0, 160));
-  for (const k of NUMERIC) setSetting(k, String(Math.trunc(num(f, k))));
-  setSetting("cod_enabled", f.get("cod_enabled") ? "1" : "0");
-  setSetting("online_enabled", f.get("online_enabled") ? "1" : "0");
-  audit(u.email, "settings.update", "store settings");
+  for (const k of TEXT) if (k in SETTING_DEFAULTS) await setSetting(k, k === "whatsapp_number" ? wa : str(f, k).slice(0, 160));
+  for (const k of NUMERIC) await setSetting(k, String(Math.trunc(num(f, k))));
+  await setSetting("cod_enabled", f.get("cod_enabled") ? "1" : "0");
+  await setSetting("online_enabled", f.get("online_enabled") ? "1" : "0");
+  await audit(u.email, "settings.update", "store settings");
   redirect(`/admin/settings?ok=${enc("Settings saved.")}`);
 }

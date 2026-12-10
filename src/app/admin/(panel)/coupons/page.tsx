@@ -8,7 +8,7 @@ export const metadata = { title: "Coupons" };
 export default async function Coupons({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   await requireStaff(["admin"]);
   const { ok, err } = await searchParams;
-  const rows = all<{ id: number; code: string; type: string; value: number; min_order: number; max_discount: number | null; expires_at: string | null; usage_limit: number | null; used: number; active: number }>("SELECT * FROM coupons ORDER BY id DESC");
+  const rows = await all<{ id: number; code: string; type: string; value: number; min_order: number; max_discount: number | null; expires_at: string | null; usage_limit: number | null; used: number; active: number }>("SELECT * FROM coupons ORDER BY id DESC");
   const now = new Date().toISOString();
   return (
     <div className="space-y-4">

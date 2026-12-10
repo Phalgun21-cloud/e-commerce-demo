@@ -9,7 +9,7 @@ export const metadata = { title: "Collections" };
 
 export default async function Collections() {
   await requireStaff(["admin"]);
-  const cols = all<{ id: number; slug: string; name: string; blurb: string; image: string; sort: number; n: number }>(
+  const cols = await all<{ id: number; slug: string; name: string; blurb: string; image: string; sort: number; n: number }>(
     "SELECT c.*, (SELECT COUNT(*) FROM product_collections pc WHERE pc.collection_id=c.id) AS n FROM collections c ORDER BY sort, id");
   return (
     <div className="space-y-4">

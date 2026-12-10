@@ -9,7 +9,7 @@ export default async function Products({ searchParams }: { searchParams: Promise
   await requireStaff(["admin"]);
   const { q = "", ok } = await searchParams;
   const l = `%${q.replace(/[%_]/g, "")}%`;
-  const rows = all<{ id: number; name: string; price: number; published: number; featured: number; cat: string; stock: number }>(
+  const rows = await all<{ id: number; name: string; price: number; published: number; featured: number; cat: string; stock: number }>(
     `SELECT p.id, p.name, p.price, p.published, p.featured, c.name cat, (SELECT COALESCE(SUM(stock),0) FROM variants v WHERE v.product_id=p.id) stock
      FROM products p JOIN categories c ON c.id=p.category_id WHERE p.archived=0 AND p.name LIKE ? ORDER BY p.id DESC`, l);
   return (

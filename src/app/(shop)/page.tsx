@@ -23,16 +23,16 @@ function Head({ title, link }: { title: React.ReactNode; link?: [string, string]
   );
 }
 
-export default function Home() {
-  const s = getSettings();
-  const newest = listProducts({ sort: "newest", pageSize: 8 }).products;
-  const best = listProducts({ sort: "best", pageSize: 8 }).products;
-  const under = listProducts({ maxPrice: 1999, sort: "price-asc", pageSize: 8 }).products;
-  const fav = listProducts({ featured: true, pageSize: 10 }).products;
-  const cats = categories().filter((c) => c.count > 0);
-  const cols = collections();
-  const gallery = all<{ id: number; src: string; alt: string; link: string }>("SELECT id, src, alt, link FROM gallery ORDER BY sort, id LIMIT 12");
-  const bySlug = new Map(listProducts({ pageSize: 200 }).products.map((p) => [p.slug, p]));
+export default async function Home() {
+  const s = await getSettings();
+  const newest = (await listProducts({ sort: "newest", pageSize: 8 })).products;
+  const best = (await listProducts({ sort: "best", pageSize: 8 })).products;
+  const under = (await listProducts({ maxPrice: 1999, sort: "price-asc", pageSize: 8 })).products;
+  const fav = (await listProducts({ featured: true, pageSize: 10 })).products;
+  const cats = (await categories()).filter((c) => c.count > 0);
+  const cols = await collections();
+  const gallery = await all<{ id: number; src: string; alt: string; link: string }>("SELECT id, src, alt, link FROM gallery ORDER BY sort, id LIMIT 12");
+  const bySlug = new Map((await listProducts({ pageSize: 200 })).products.map((p) => [p.slug, p]));
   const spot = (x: number, y: number, slug: string) => { const product = bySlug.get(slug); return product ? [{ x, y, product }] : []; };
   const looks: Look[] = [
     { id: "l1", title: "Look 01", img: "/images/collections/col-streetwear.webp", alt: "Model in a black oversized tee and light cargo pants in a warehouse",
@@ -49,8 +49,8 @@ export default function Home() {
   ];
   const ticker = ["Free shipping above ₹1,999", "New drops every week", "Easy 7-day returns", "Not made to blend in", "Cash on delivery available"];
 
-  const pick = (slug: string) => {
-    const r = all<{ name: string; slug: string; price: number; images: string }>("SELECT name, slug, price, images FROM products WHERE slug=? AND published=1", slug)[0];
+  const pick = async (slug: string) => {
+    const r = (await all<{ name: string; slug: string; price: number; images: string }>("SELECT name, slug, price, images FROM products WHERE slug=? AND published=1", slug))[0];
     if (!r) return undefined;
     let image = ""; try { image = JSON.parse(r.images || "[]")[0]?.src ?? ""; } catch { /* none */ }
     return image ? { name: r.name, slug: r.slug, price: r.price, image } : undefined;
@@ -58,10 +58,10 @@ export default function Home() {
   const hw = s.hero_title.trim().split(" ");
   const cut = Math.max(1, hw.length - 2);
   const slides: Slide[] = [
-    { img: "/images/hero/hero.webp", mobile: "/images/hero/hero-mobile.webp", alt: "Model in a black blazer and sunglasses", kicker: "New season · Drop 01", title: hw.slice(0, cut).join(" "), outline: hw.slice(cut).join(" "), text: s.hero_text, cta: ["Explore the collection", "/collections/all"], product: pick("oversized-biker-jacket") },
-    { img: "/images/hero/slide-2.webp", alt: "Model in a black tee and checked trousers", kicker: "Streetwear", title: "Loud. Loose.", outline: "Yours.", product: pick("heavyweight-oversized-tee-black"), text: "Oversized tees, hoodies and cargos built to live in.", cta: ["Shop streetwear", "/collections/streetwear"], pos: "object-[50%_30%]" },
-    { img: "/images/hero/slide-3.webp", alt: "Model in a cropped tee and baggy light-wash jeans", kicker: "The denim edit", title: "Washed. Baggy.", outline: "Layered.", product: pick("baggy-straight-jeans"), text: "Vintage-wash jackets and jeans that pool over sneakers.", cta: ["Shop denim", "/collections/denim-edit"], pos: "object-[50%_25%]" },
-    { img: "/images/hero/slide-4.webp", alt: "Two models in caps, bombers and wide cargo pants", kicker: "Essentials", title: "Everyday,", outline: "upgraded.", product: pick("olive-flight-bomber"), text: "The pieces you will reach for every single day.", cta: ["Shop essentials", "/collections/essentials"], pos: "object-[50%_35%]" },
+    { img: "/images/hero/hero.webp", mobile: "/images/hero/hero-mobile.webp", alt: "Model in a black blazer and sunglasses", kicker: "New season · Drop 01", title: hw.slice(0, cut).join(" "), outline: hw.slice(cut).join(" "), text: s.hero_text, cta: ["Explore the collection", "/collections/all"], product: await pick("oversized-biker-jacket") },
+    { img: "/images/hero/slide-2.webp", alt: "Model in a black tee and checked trousers", kicker: "Streetwear", title: "Loud. Loose.", outline: "Yours.", product: await pick("heavyweight-oversized-tee-black"), text: "Oversized tees, hoodies and cargos built to live in.", cta: ["Shop streetwear", "/collections/streetwear"], pos: "object-[50%_30%]" },
+    { img: "/images/hero/slide-3.webp", alt: "Model in a cropped tee and baggy light-wash jeans", kicker: "The denim edit", title: "Washed. Baggy.", outline: "Layered.", product: await pick("baggy-straight-jeans"), text: "Vintage-wash jackets and jeans that pool over sneakers.", cta: ["Shop denim", "/collections/denim-edit"], pos: "object-[50%_25%]" },
+    { img: "/images/hero/slide-4.webp", alt: "Two models in caps, bombers and wide cargo pants", kicker: "Essentials", title: "Everyday,", outline: "upgraded.", product: await pick("olive-flight-bomber"), text: "The pieces you will reach for every single day.", cta: ["Shop essentials", "/collections/essentials"], pos: "object-[50%_35%]" },
   ];
 
   return (

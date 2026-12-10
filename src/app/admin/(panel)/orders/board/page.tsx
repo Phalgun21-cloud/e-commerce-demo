@@ -9,8 +9,8 @@ const COLUMNS = ["pending", "confirmed", "processing", "packed", "shipped"] as c
 
 export default async function Board() {
   await requireStaff();
-  releaseExpired();
-  const rows = all<BoardOrder>(
+  await releaseExpired();
+  const rows = await all<BoardOrder>(
     `SELECT o.id, o.number, o.name, o.total, o.status, o.payment_method, o.payment_status, o.created_at,
        (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id=o.id) AS items
      FROM orders o WHERE o.status IN (${COLUMNS.map(() => "?").join(",")}) ORDER BY o.created_at ASC LIMIT 200`, ...COLUMNS);
