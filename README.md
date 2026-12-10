@@ -72,3 +72,18 @@ Checkout is rate-limited (15 attempts per 10 minutes per IP), so restart the ser
 2. Set the environment variables from `.env.example` (production values, `NEXT_PUBLIC_SITE_URL` = your domain).
 3. `npm ci && npm run build`, then `npm run seed` once (or import real data), then `npm start` behind HTTPS.
 4. Back up `data/adaa.db` and `data/uploads` regularly.
+
+## Deploying to Vercel / serverless
+
+Serverless hosts have a read-only filesystem. On Vercel (or Netlify / AWS Lambda) the app copies the bundled
+demo snapshot `data/seed.db` into the temp directory on first request and uses that. Data written there
+(orders, sign-ups, admin edits) is per-instance and resets on cold starts, which is fine for a demo.
+For real orders, set `DATABASE_PATH` to a persistent disk (e.g. Render/Railway/Fly volume) or move to a hosted database.
+
+Regenerate the snapshot after changing the catalogue:
+
+```bash
+rm -f data/seed.db && DATABASE_PATH=./data/seed.db ADMIN_PASSWORD='choose-one' npm run seed
+```
+
+Recommended env vars: `NEXT_PUBLIC_SITE_URL`, `MOCK_GATEWAY_SECRET`, and Razorpay **test** keys if you want the real test checkout.

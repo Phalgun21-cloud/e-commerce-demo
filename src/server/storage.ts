@@ -1,8 +1,11 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-export const UPLOAD_DIR = () => process.env.UPLOAD_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), "data", "uploads", "products");
+export const UPLOAD_DIR = () => process.env.UPLOAD_DIR || (process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
+  ? path.join(os.tmpdir(), "uploads", "products")
+  : path.join(/* turbopackIgnore: true */ process.cwd(), "data", "uploads", "products"));
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 

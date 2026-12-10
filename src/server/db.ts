@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const SCHEMA = `
@@ -76,10 +77,30 @@ CREATE TABLE IF NOT EXISTS gallery(id INTEGER PRIMARY KEY, src TEXT NOT NULL, al
 
 type G = typeof globalThis & { __akdb?: DatabaseSync };
 
+/** Read-only serverless hosts (Vercel, Netlify, AWS Lambda) can only write to the temp dir. */
+export const isReadOnlyHost = () => Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+/**
+ * Where the SQLite file lives. Locally: data/adaa.db. On read-only hosts: a copy of the bundled
+ * demo snapshot (data/seed.db) in the temp dir. That copy is per-instance and resets on cold starts,
+ * so use DATABASE_PATH on a persistent disk (or a hosted DB) for real orders.
+ */
+function resolveDbFile(): string {
+  if (process.env.DATABASE_PATH) return process.env.DATABASE_PATH;
+  const local = path.join(/* turbopackIgnore: true */ process.cwd(), "data", "adaa.db");
+  if (!isReadOnlyHost()) return local;
+  const tmp = path.join(os.tmpdir(), "adaa.db");
+  if (!fs.existsSync(tmp)) {
+    const seed = path.join(/* turbopackIgnore: true */ process.cwd(), "data", "seed.db");
+    if (fs.existsSync(seed)) fs.copyFileSync(seed, tmp);
+  }
+  return tmp;
+}
+
 export function db(): DatabaseSync {
   const g = globalThis as G;
   if (g.__akdb) return g.__akdb;
-  const file = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "adaa.db");
+  const file = resolveDbFile();
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
   const d = new DatabaseSync(file);
   d.exec(SCHEMA);

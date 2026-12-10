@@ -9,6 +9,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Ship the demo database snapshot with every serverless function (copied to /tmp at runtime).
+  outputFileTracingIncludes: { "/**": ["./data/seed.db"] },
   images: {
     formats: ["image/webp"], // sources are already WebP; on-demand AVIF encoding was slow on first request
     qualities: [60, 75],
